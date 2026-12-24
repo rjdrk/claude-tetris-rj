@@ -13,6 +13,11 @@ const COLORS = [
   '#e57373', // Z - red
   '#8ab4f8', // J - pale blue
   '#ffb74d', // L - orange
+  '#f06292', // + - pink
+  '#a1887f', // U - brown
+  '#dce775', // Y - lime
+  '#26a69a', // 1×1 - teal
+  '#90a4ae', // 3×3 hueca - blue grey
 ];
 
 const PIECES = [
@@ -24,6 +29,11 @@ const PIECES = [
   [[5,5,0],[0,5,5],[0,0,0]],                  // Z
   [[6,0,0],[6,6,6],[0,0,0]],                  // J
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
+  [[0,8,0],[8,8,8],[0,8,0]],                  // +
+  [[9,0,9],[9,9,9],[0,0,0]],                  // U
+  [[0,0,0,0],[10,10,10,10],[0,10,0,0],[0,0,0,0]], // Y
+  [[11]],                                     // 1×1
+  [[12,12,12],[12,0,12],[12,12,12]],          // 3×3 hueca
 ];
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
@@ -34,6 +44,12 @@ const PERFECT_CLEAR_SCORE = 2000;
 const FLASH_MS = 200;
 const POPUP_MS = 1000;
 const T_TYPE = 3;
+const STANDARD_TYPES = 7;
+const PENTOMINO_TYPES = [8, 9, 10];
+const SINGLE_TYPE = 11; // recompensa tras un Tetris
+const HOLLOW_TYPE = 12;
+const PENTOMINO_CHANCE = 0.12; // solo en Arcade
+const HOLLOW_CHANCE = 0.03;
 const QUEUE_SIZE = 5;
 const MAX_FRAME_MS = 100; // evita saltos tras cambiar de pestaña
 
@@ -64,6 +80,7 @@ let hold, holdUsed; // tipo de pieza guardada; holdUsed bloquea hasta asentar
 let combo = 0, b2b = false, lastRotate = false; // lastRotate: la última acción fue rotar
 let flash = null, popup = null;
 let audioCtx, muted = false;
+let mode = 'classic'; // 'classic' | 'arcade'
 let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
 
 function createBoard() {
@@ -71,7 +88,13 @@ function createBoard() {
 }
 
 function randomPiece() {
-  return makePiece(Math.floor(Math.random() * 7) + 1);
+  if (mode === 'arcade') {
+    const roll = Math.random();
+    if (roll < HOLLOW_CHANCE) return makePiece(HOLLOW_TYPE);
+    if (roll < HOLLOW_CHANCE + PENTOMINO_CHANCE)
+      return makePiece(PENTOMINO_TYPES[Math.floor(Math.random() * PENTOMINO_TYPES.length)]);
+  }
+  return makePiece(Math.floor(Math.random() * STANDARD_TYPES) + 1);
 }
 
 function makePiece(type) {
@@ -168,6 +191,9 @@ function scoreLock(rows, tspin) {
   level = Math.floor(lines / 10) + 1;
   dropInterval = Math.max(100, 1000 - (level - 1) * 90);
   updateHUD();
+
+  // splice en 1: la 1×1 se ve en NEXT sin reemplazar la pieza ya anunciada
+  if (mode === 'arcade' && n >= 4) queue.splice(1, 0, makePiece(SINGLE_TYPE));
 
   flash = { rows, ms: FLASH_MS };
   const labels = [];
@@ -502,7 +528,12 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 menuBtn.addEventListener('click', showMenu);
-menuActions.querySelector('[data-mode="classic"]').addEventListener('click', init);
+menuActions.addEventListener('click', e => {
+  const button = e.target.closest('[data-mode]');
+  if (!button) return;
+  mode = button.dataset.mode;
+  init();
+});
 
 function applyTheme(theme) {
   const light = theme === 'light';

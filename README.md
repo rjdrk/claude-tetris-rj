@@ -43,7 +43,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Puntuación** por líneas (100 / 300 / 500 / 800 × nivel) con multiplicadores y bonus (ver [Puntuación](#puntuación)).
 - **Efectos** visuales y de sonido al limpiar líneas, con opción de silenciar.
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Menú de modos** al abrir el juego. Por ahora está disponible **Clásico**.
+- **Menú de modos** al abrir el juego: **Clásico** y **Arcade**.
+- **Modo Arcade**: añade las piezas `+`, `U` e `Y` (12 % en total), una `3×3` hueca (3 %) y, tras un Tetris, una pieza `1×1` de recompensa.
 - **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
 
 ---
