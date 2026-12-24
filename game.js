@@ -100,6 +100,11 @@ const restartBtn = document.getElementById('restart-btn');
 const menuBtn = document.getElementById('menu-btn');
 const menuActions = document.getElementById('menu-actions');
 const gameActions = document.getElementById('game-actions');
+const pauseActions = document.getElementById('pause-actions');
+const resumeBtn = document.getElementById('resume-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const pauseControls = document.getElementById('pause-controls');
+const startLevelSelect = document.getElementById('start-level');
 const themeToggle = document.getElementById('theme-toggle');
 const root = document.documentElement;
 const comboEl = document.getElementById('combo');
@@ -132,6 +137,9 @@ let mode = 'classic'; // 'classic' | 'arcade' | 'challenge'
 let challenge, rules = {}; // rules: CHALLENGES[challenge] mientras se juega un desafío
 let elapsed = 0, garbageMs = 0;
 let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'ability' | 'over'
+let startLevel = 1; // elegido en el menú de pausa
+let runStartLevel = 1; // el de la partida en curso
+let ignoreRepeat = false; // tras reanudar, hasta una pulsación nueva
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -179,7 +187,8 @@ function isReversed() {
 }
 
 function setLevel() {
-  level = (rules.startLevel || 1) + Math.floor(lines / 10);
+  const base = mode === 'challenge' ? rules.startLevel || 1 : runStartLevel;
+  level = base + Math.floor(lines / 10);
   dropInterval = Math.max(100, 1000 - (level - 1) * 90);
 }
 
@@ -728,7 +737,15 @@ function showOverlay(title, detail) {
   menuActions.classList.toggle('hidden', !isMenu);
   abilityActions.classList.toggle('hidden', !isAbility);
   gameActions.classList.toggle('hidden', isMenu || isAbility);
+  pauseActions.classList.toggle('hidden', screen !== 'paused');
+  showPauseControls(false);
   overlay.classList.remove('hidden');
+}
+
+function showPauseControls(show) {
+  pauseControls.classList.toggle('hidden', !show);
+  controlsBtn.setAttribute('aria-expanded', String(show));
+  controlsBtn.textContent = show ? 'Ocultar controles' : 'Ver controles';
 }
 
 function showMenu() {
@@ -772,6 +789,8 @@ function togglePause() {
 
 function resume() {
   screen = 'playing';
+  ignoreRepeat = true;
+  startLevelSelect.blur(); // las flechas no deben cambiar el nivel
   overlay.classList.add('hidden');
   lastTime = performance.now();
   loop(lastTime);
@@ -810,6 +829,7 @@ function init() {
   board = rules.fixedBlocks ? fixedBoard() : createBoard();
   score = 0;
   lines = 0;
+  runStartLevel = startLevel;
   setLevel();
   elapsed = 0;
   garbageMs = 0;
@@ -837,9 +857,16 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  if (!e.repeat) ignoreRepeat = false;
+  else if (ignoreRepeat) return;
   if (e.code === 'KeyM') { setMuted(!muted); return; }
-  if (e.code === 'KeyP') { togglePause(); return; }
+  // En la pantalla de habilidad, Escape cancela (más abajo)
+  if (e.code === 'KeyP' || (e.code === 'Escape' && screen !== 'ability')) {
+    if (!e.repeat) togglePause();
+    return;
+  }
   if (screen === 'ability') {
+    if (e.repeat) return; // mantener E no debe cerrar la pantalla
     if (e.code === 'Escape' || e.code === 'KeyE') resume();
     else useAbility(Number(e.code.match(/^(?:Digit|Numpad)([1-4])$/)?.[1]));
     return;
@@ -876,6 +903,12 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+resumeBtn.addEventListener('click', resume);
+controlsBtn.addEventListener('click', () => showPauseControls(pauseControls.classList.contains('hidden')));
+pauseControls.append(document.querySelector('.panel .controls ul').cloneNode(true));
+for (let n = 1; n <= 10; n++) startLevelSelect.add(new Option(n, n));
+startLevelSelect.value = startLevel; // el navegador puede restaurar el anterior
+startLevelSelect.addEventListener('change', () => { startLevel = Number(startLevelSelect.value); });
 abilityActions.addEventListener('click', e => {
   const button = e.target.closest('[data-ability]');
   if (!button) return;

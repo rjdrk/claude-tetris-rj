@@ -47,7 +47,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Modo Arcade**: añade las piezas `+`, `U` e `Y` (12 % en total), una `3×3` hueca (3 %) y, tras un Tetris, una pieza `1×1` de recompensa.
 - **Power-ups** (Arcade): cada 5 líneas llega un bloque especial (ver [Power-ups](#power-ups)).
 - **Habilidades** (Arcade): una barra de energía que se llena al limpiar líneas (ver [Habilidades](#habilidades)).
-- **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
+- **Menú de pausa**: reanudar, reiniciar, ver los controles, elegir el **nivel inicial** (1–10) de la próxima partida Clásico o Arcade, o volver al menú. Los desafíos conservan su propio nivel.
+- **Game Over** con opción de reiniciar o volver al menú.
 
 ---
 
@@ -91,7 +92,7 @@ Después abre `http://localhost:8000` en el navegador.
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
 | `C` / `Shift` | Guardar o intercambiar la pieza (hold) |
-| `P`       | Pausar / reanudar                 |
+| `P` / `Esc` | Pausar / reanudar               |
 | `M`       | Activar / silenciar el sonido     |
 | `E`       | Abrir habilidades (Arcade, barra llena) |
 
