@@ -8,10 +8,37 @@
 </head>
 <body>
   <button id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Cambiar a modo claro">☀️ Claro</button>
+  <button id="sound-toggle" type="button" role="switch" aria-checked="true" aria-label="Sonido">🔊 Sonido</button>
   <div class="app">
   <h1 class="title">TETRIS</h1>
   <div class="wrapper">
     <div class="game-container">
+      <aside class="panel panel-left">
+        <div class="panel-section">
+          <span class="label">HOLD</span>
+          <canvas id="hold-canvas" width="120" height="120"></canvas>
+        </div>
+        <div class="panel-section">
+          <span class="label">COMBO</span>
+          <span class="value" id="combo">—</span>
+          <span class="label" id="b2b"></span>
+        </div>
+        <div class="panel-section hidden" id="objective-section">
+          <span class="label" id="objective-label"></span>
+          <span class="value" id="objective-value"></span>
+          <span class="label" id="objective-note"></span>
+        </div>
+        <div class="panel-section hidden" id="energy-section">
+          <span class="label">ENERGÍA</span>
+          <div class="energy-bar"><div id="energy-fill"></div></div>
+          <span class="label" id="energy-hint"></span>
+        </div>
+        <div class="panel-section hidden" id="preview-section">
+          <span class="label" id="preview-label"></span>
+          <canvas id="extra-canvas" width="120" height="120"></canvas>
+        </div>
+      </aside>
+
       <canvas id="board" width="300" height="600"></canvas>
 
       <aside class="panel">
@@ -40,7 +67,10 @@
             <li><kbd>↑</kbd> rotar</li>
             <li><kbd>↓</kbd> bajar</li>
             <li><kbd>Space</kbd> caída</li>
+            <li><kbd>C</kbd><kbd>Shift</kbd> hold</li>
             <li><kbd>P</kbd> pausa</li>
+            <li><kbd>E</kbd> habilidad</li>
+            <li><kbd>M</kbd> sonido</li>
           </ul>
         </div>
       </aside>
@@ -50,7 +80,23 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
-        <button id="restart-btn">Reiniciar</button>
+        <div id="menu-actions" class="overlay-actions">
+          <button type="button" class="btn" data-mode="classic">Clásico</button>
+          <button type="button" class="btn" data-mode="arcade">Arcade</button>
+          <button type="button" class="btn" data-mode="challenge">Desafío</button>
+        </div>
+        <div id="challenge-actions" class="overlay-actions hidden"></div>
+        <div id="ability-actions" class="overlay-actions hidden">
+          <button type="button" class="btn" data-ability="1">1 · Ver 5 piezas</button>
+          <button type="button" class="btn" data-ability="2">2 · Cambiar pieza</button>
+          <button type="button" class="btn" data-ability="3">3 · Ralentizar 10 s</button>
+          <button type="button" class="btn" data-ability="4" id="undo-btn">4 · Deshacer</button>
+          <button type="button" class="btn" data-ability="0">Esc · Cancelar</button>
+        </div>
+        <div id="game-actions" class="overlay-actions">
+          <button type="button" id="restart-btn" class="btn">Reiniciar</button>
+          <button type="button" id="menu-btn" class="btn">Menú</button>
+        </div>
       </div>
     </div>
   </div>

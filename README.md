@@ -39,9 +39,15 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Soft drop** (bajada acelerada) y **hard drop** (caída instantánea).
 - **Pieza fantasma** (_ghost piece_): muestra dónde aterrizará la pieza actual.
 - **Vista previa** de la siguiente pieza.
-- **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
+- **Hold**: guarda una pieza para usarla después, una vez por pieza.
+- **Puntuación** por líneas (100 / 300 / 500 / 800 × nivel) con multiplicadores y bonus (ver [Puntuación](#puntuación)).
+- **Efectos** visuales y de sonido al limpiar líneas, con opción de silenciar.
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de modos** al abrir el juego: **Clásico**, **Arcade** y **Desafío** (ver [Desafíos](#desafíos)).
+- **Modo Arcade**: añade las piezas `+`, `U` e `Y` (12 % en total), una `3×3` hueca (3 %) y, tras un Tetris, una pieza `1×1` de recompensa.
+- **Power-ups** (Arcade): cada 5 líneas llega un bloque especial (ver [Power-ups](#power-ups)).
+- **Habilidades** (Arcade): una barra de energía que se llena al limpiar líneas (ver [Habilidades](#habilidades)).
+- **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
 
 ---
 
@@ -84,7 +90,58 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
+| `C` / `Shift` | Guardar o intercambiar la pieza (hold) |
 | `P`       | Pausar / reanudar                 |
+| `M`       | Activar / silenciar el sonido     |
+| `E`       | Abrir habilidades (Arcade, barra llena) |
+
+### Power-ups
+
+Solo en Arcade. El efecto se activa al asentarse el bloque, que desaparece.
+
+| Bloque | Efecto |
+| --- | --- |
+| 💣 Bomba | Vacía el área 3×3 a su alrededor (10 pts × nivel por bloque) |
+| ⚡ Rayo | Elimina su fila y vacía su columna (10 pts × nivel por bloque) |
+| 🎨 Tinte | Convierte en comodines ★ el color del bloque de debajo (o el más frecuente) |
+| ⬇ Gravedad | Compacta los huecos de cada columna |
+| ❄ Congelar | Detiene la caída durante 5 s |
+
+Una fila con un comodín ★ se limpia aunque le falte un hueco.
+
+### Habilidades
+
+Solo en Arcade. Cada línea llena un 10 % de la barra. Con la barra llena, `E` abre el selector (`1`–`4` elige, `Esc` cancela sin gastar).
+
+| Tecla | Habilidad |
+| --- | --- |
+| `1` | Ver las 5 piezas siguientes durante 10 piezas |
+| `2` | Cambiar la pieza actual por otra estándar |
+| `3` | Caída a la mitad de velocidad durante 10 s |
+| `4` | Deshacer la última colocación |
+
+### Desafíos
+
+Usan las 7 piezas estándar. Los superados se marcan con ✓ y se guardan en `localStorage`.
+
+| Desafío | Se gana al | Regla |
+| --- | --- | --- |
+| Sprint | Limpiar 40 líneas | Límite de 2 minutos |
+| Basura | Sobrevivir 2 minutos | Sube una fila con un hueco cada 10 s |
+| Bloques fijos | Eliminar todos los bloques grises | Tablero pre-colocado |
+| Invisible | Limpiar 20 líneas | Las piezas asentadas no se ven (sin pieza fantasma) |
+| Rotación inversa | Limpiar 40 líneas | Empieza en nivel 5; desde el 7 gira al revés |
+
+### Puntuación
+
+| Jugada | Puntos |
+| --- | --- |
+| 1 / 2 / 3 / 4 líneas | 100 / 300 / 500 / 800 × nivel |
+| Cada fila a partir de la quinta | +200 |
+| T-spin con 0 / 1 / 2 / 3 líneas | 400 / 800 / 1200 / 1600 × nivel |
+| Combo (turnos seguidos limpiando) | ×1, ×2, ×3… |
+| Back-to-back (Tetris o T-spin seguidos) | ×1.5 |
+| Perfect Clear (tablero vacío) | +2000 × nivel |
 
 ---
 
@@ -98,7 +155,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para el **menú de modos** y los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
 
@@ -121,10 +178,12 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showMenu()                          → elegir modo
+  ↓
 init()
   ├─ createBoard()                  → matriz vacía
-  ├─ next = randomPiece()
-  ├─ spawn()                        → mueve next a current y genera nueva next
+  ├─ fillQueue()                    → cola de 5 piezas
+  ├─ spawn()                        → saca la primera de la cola y la repone
   └─ requestAnimationFrame(loop)
         ↓
    loop(timestamp)
