@@ -273,6 +273,44 @@ kbd {
   font-weight: 600;
 }
 
+/* ---- Menú de pausa ---- */
+#pause-controls.hidden {
+  display: none;
+}
+
+/* Dos columnas para que quepa en los 600px del overlay */
+#pause-controls ul {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 6px 16px;
+  text-align: left;
+}
+
+.start-level {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.start-level select {
+  background: var(--board-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.start-level small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 /* ---- Toggle de tema ---- */
 #theme-toggle,
 #sound-toggle {

@@ -68,7 +68,7 @@
             <li><kbd>↓</kbd> bajar</li>
             <li><kbd>Space</kbd> caída</li>
             <li><kbd>C</kbd><kbd>Shift</kbd> hold</li>
-            <li><kbd>P</kbd> pausa</li>
+            <li><kbd>P</kbd><kbd>Esc</kbd> pausa</li>
             <li><kbd>E</kbd> habilidad</li>
             <li><kbd>M</kbd> sonido</li>
           </ul>
@@ -92,6 +92,15 @@
           <button type="button" class="btn" data-ability="3">3 · Ralentizar 10 s</button>
           <button type="button" class="btn" data-ability="4" id="undo-btn">4 · Deshacer</button>
           <button type="button" class="btn" data-ability="0">Esc · Cancelar</button>
+        </div>
+        <div id="pause-actions" class="overlay-actions hidden">
+          <button type="button" id="resume-btn" class="btn">Reanudar</button>
+          <button type="button" id="controls-btn" class="btn" aria-expanded="false" aria-controls="pause-controls">Ver controles</button>
+          <div id="pause-controls" class="controls hidden"></div>
+          <label class="start-level">Nivel inicial
+            <select id="start-level"></select>
+            <small>Próxima partida Clásico o Arcade</small>
+          </label>
         </div>
         <div id="game-actions" class="overlay-actions">
           <button type="button" id="restart-btn" class="btn">Reiniciar</button>
