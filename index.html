@@ -23,6 +23,11 @@
           <span class="value" id="combo">—</span>
           <span class="label" id="b2b"></span>
         </div>
+        <div class="panel-section hidden" id="objective-section">
+          <span class="label" id="objective-label"></span>
+          <span class="value" id="objective-value"></span>
+          <span class="label" id="objective-note"></span>
+        </div>
         <div class="panel-section hidden" id="energy-section">
           <span class="label">ENERGÍA</span>
           <div class="energy-bar"><div id="energy-fill"></div></div>
@@ -78,8 +83,9 @@
         <div id="menu-actions" class="overlay-actions">
           <button type="button" class="btn" data-mode="classic">Clásico</button>
           <button type="button" class="btn" data-mode="arcade">Arcade</button>
-          <button type="button" class="btn" disabled>Desafío <small>Próximamente</small></button>
+          <button type="button" class="btn" data-mode="challenge">Desafío</button>
         </div>
+        <div id="challenge-actions" class="overlay-actions hidden"></div>
         <div id="ability-actions" class="overlay-actions hidden">
           <button type="button" class="btn" data-ability="1">1 · Ver 5 piezas</button>
           <button type="button" class="btn" data-ability="2">2 · Cambiar pieza</button>

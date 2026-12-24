@@ -19,7 +19,7 @@ const COLORS = [
   '#26a69a', // 1×1 - teal
   '#90a4ae', // 3×3 hueca - blue grey
   '#7e57c2', // comodín
-  null,      // reservado
+  '#757575', // basura / bloque fijo
   '#ef5350', // bomba
   '#fbc02d', // rayo
   '#ec407a', // tinte
@@ -42,7 +42,7 @@ const PIECES = [
   [[11]],                                     // 1×1
   [[12,12,12],[12,0,12],[12,12,12]],          // 3×3 hueca
   null,                                       // comodín (solo en tablero)
-  null,                                       // reservado
+  null,                                       // basura / bloque fijo (solo en tablero)
   [[15]], [[16]], [[17]], [[18]], [[19]],     // power-ups
 ];
 
@@ -69,6 +69,16 @@ const ENERGY_PER_LINE = 10; // % de la barra, solo en Arcade
 const MAX_ENERGY = 100;
 const PREVIEW_PIECES = 10;
 const SLOW_MS = 10000;
+const GARBAGE = 14;
+const CHALLENGES = {
+  sprint: { name: 'Sprint', goal: '40 líneas en 2:00', lines: 40, timeLimit: 120000 },
+  garbage: { name: 'Basura', goal: 'Sobrevive 2:00', survive: 120000, garbageEvery: 10000 },
+  blocks: { name: 'Bloques fijos', goal: 'Elimina los bloques grises', fixedBlocks: true },
+  invisible: { name: 'Invisible', goal: '20 líneas a ciegas', lines: 20, invisible: true },
+  reverse: { name: 'Rotación inversa', goal: '40 líneas', lines: 40, startLevel: 5, reverseFrom: 7 },
+};
+// Filas inferiores del desafío "Bloques fijos"
+const FIXED_LAYOUT = ['#........#', '##..##..##', '###.##.###', '##.####.##', '####..####'];
 const PENTOMINO_CHANCE = 0.12; // solo en Arcade
 const HOLLOW_CHANCE = 0.03;
 const QUEUE_SIZE = 5;
@@ -96,6 +106,11 @@ const comboEl = document.getElementById('combo');
 const b2bEl = document.getElementById('b2b');
 const soundToggle = document.getElementById('sound-toggle');
 const abilityActions = document.getElementById('ability-actions');
+const challengeActions = document.getElementById('challenge-actions');
+const objectiveSection = document.getElementById('objective-section');
+const objectiveLabel = document.getElementById('objective-label');
+const objectiveValue = document.getElementById('objective-value');
+const objectiveNote = document.getElementById('objective-note');
 const undoBtn = document.getElementById('undo-btn');
 const energySection = document.getElementById('energy-section');
 const energyFill = document.getElementById('energy-fill');
@@ -113,7 +128,9 @@ let nextPowerAt, freezeMs = 0;
 let energy = 0, previewLeft = 0, slowMs = 0;
 let snapshot = null, dropPoints = 0; // para deshacer la última colocación
 let audioCtx, muted = false;
-let mode = 'classic'; // 'classic' | 'arcade'
+let mode = 'classic'; // 'classic' | 'arcade' | 'challenge'
+let challenge, rules = {}; // rules: CHALLENGES[challenge] mientras se juega un desafío
+let elapsed = 0, garbageMs = 0;
 let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'ability' | 'over'
 
 function createBoard() {
@@ -157,8 +174,18 @@ function rotateCW(shape) {
   return result;
 }
 
+function isReversed() {
+  return rules.reverseFrom !== undefined && level >= rules.reverseFrom;
+}
+
+function setLevel() {
+  level = (rules.startLevel || 1) + Math.floor(lines / 10);
+  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+}
+
 function tryRotate() {
-  const rotated = rotateCW(current.shape);
+  let rotated = rotateCW(current.shape);
+  if (isReversed()) rotated = rotateCW(rotateCW(rotated)); // tres giros = antihorario
   const kicks = [0, -1, 1, -2, 2];
   for (const kick of kicks) {
     if (!collide(rotated, current.x + kick, current.y)) {
@@ -271,8 +298,7 @@ function scoreLock(rows, tspin) {
   score += points;
   lines += n;
   if (mode === 'arcade') energy = Math.min(MAX_ENERGY, energy + n * ENERGY_PER_LINE);
-  level = Math.floor(lines / 10) + 1;
-  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+  setLevel();
   updateHUD();
 
   // splice en 1: la 1×1 se ve en NEXT sin reemplazar la pieza ya anunciada
@@ -350,16 +376,110 @@ function softDrop() {
 }
 
 function lockPiece() {
+  // La basura puede empujar la pieza por encima del tablero
+  if (current.shape.some((row, r) => current.y + r < 0 && row.some(v => v))) {
+    endGame();
+    return;
+  }
   const tspin = isTSpin();
   saveSnapshot();
   merge();
   if (current.type in POWERUPS) activatePowerUp(current.type, current.x, current.y);
   else scoreLock(clearLines(), tspin);
+  if (goalReached()) {
+    current = null;
+    updateHUD();
+    endGame(true);
+    return;
+  }
   holdUsed = false;
   if (previewLeft > 0) previewLeft--;
   spawn();
   drawHold();
   updateHUD();
+}
+
+function goalReached() {
+  if (rules.lines) return lines >= rules.lines;
+  if (rules.fixedBlocks) return !board.some(row => row.includes(GARBAGE));
+  return false;
+}
+
+function fixedBoard() {
+  const empty = createBoard().slice(FIXED_LAYOUT.length);
+  return empty.concat(FIXED_LAYOUT.map(row => [...row].map(cell => cell === '#' ? GARBAGE : 0)));
+}
+
+// Sube una fila de basura con un hueco
+function addGarbage() {
+  const row = new Array(COLS).fill(GARBAGE);
+  row[Math.floor(Math.random() * COLS)] = 0;
+  const overflow = board[0].some(v => v);
+  board.shift();
+  board.push(row);
+  if (overflow) endGame();
+  else if (collide(current.shape, current.x, current.y)) current.y--;
+}
+
+function tickChallenge(dt) {
+  elapsed += dt;
+  if (rules.garbageEvery) {
+    garbageMs += dt;
+    if (garbageMs >= rules.garbageEvery) {
+      garbageMs -= rules.garbageEvery;
+      addGarbage();
+      if (screen !== 'playing') return;
+    }
+  }
+  if (rules.survive && elapsed >= rules.survive) endGame(true);
+  else if (rules.timeLimit && elapsed >= rules.timeLimit) endGame(false, 'Tiempo agotado');
+  updateObjective();
+}
+
+function formatTime(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function updateObjective() {
+  const active = mode === 'challenge' && screen !== 'menu';
+  objectiveSection.classList.toggle('hidden', !active);
+  if (!active) return;
+  objectiveLabel.textContent = rules.name.toUpperCase();
+  let value = '', note = '';
+  if (rules.lines) value = `${Math.min(lines, rules.lines)}/${rules.lines}`;
+  if (rules.timeLimit) note = `QUEDAN ${formatTime(Math.max(0, rules.timeLimit - elapsed))}`;
+  if (rules.survive) {
+    value = formatTime(Math.max(0, rules.survive - elapsed));
+    note = `BASURA EN ${formatTime(rules.garbageEvery - garbageMs)}`;
+  }
+  if (rules.fixedBlocks) {
+    value = String(board.flat().filter(v => v === GARBAGE).length);
+    note = 'BLOQUES';
+  }
+  if (isReversed()) note = '↺ GIRO INVERSO';
+  objectiveValue.textContent = value;
+  objectiveNote.textContent = note;
+}
+
+function completedChallenges() {
+  try { return JSON.parse(localStorage.getItem('challenges')) || []; } catch (e) { return []; }
+}
+
+function markCompleted(id) {
+  const done = completedChallenges();
+  if (done.includes(id)) return;
+  try { localStorage.setItem('challenges', JSON.stringify([...done, id])); } catch (e) {}
+}
+
+function showChallenges() {
+  const done = completedChallenges();
+  challengeActions.innerHTML = Object.entries(CHALLENGES).map(([id, c]) =>
+    `<button type="button" class="btn" data-challenge="${id}">${done.includes(id) ? '✓ ' : ''}${c.name}<small>${c.goal}</small></button>`
+  ).join('') + '<button type="button" class="btn" data-challenge="">Volver</button>';
+  overlayTitle.textContent = 'DESAFÍOS';
+  menuActions.classList.add('hidden');
+  challengeActions.classList.remove('hidden');
 }
 
 // Estado previo a asentar la pieza actual, sin los puntos de su caída
@@ -459,6 +579,7 @@ function updateHUD() {
   energySection.classList.toggle('hidden', mode !== 'arcade' || screen === 'menu');
   energyFill.style.width = `${energy}%`;
   energyHint.textContent = energy >= MAX_ENERGY ? 'PULSA E' : `${energy}%`;
+  updateObjective();
 }
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
@@ -504,22 +625,27 @@ function draw() {
   drawGrid();
   if (screen === 'menu') return;
 
-  // board
-  for (let r = 0; r < ROWS; r++)
-    for (let c = 0; c < COLS; c++)
-      drawBlock(ctx, c, r, board[r][c], BLOCK);
+  // board (en "Invisible" solo se revela al terminar)
+  if (!rules.invisible || screen === 'over')
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++)
+        drawBlock(ctx, c, r, board[r][c], BLOCK);
 
-  // ghost
-  const gy = ghostY();
-  for (let r = 0; r < current.shape.length; r++)
-    for (let c = 0; c < current.shape[r].length; c++)
-      if (current.shape[r][c])
-        drawBlock(ctx, current.x + c, gy + r, current.shape[r][c], BLOCK, 0.2);
+  if (current) {
+    // ghost: delataría las piezas ocultas en "Invisible"
+    if (!rules.invisible) {
+      const gy = ghostY();
+      for (let r = 0; r < current.shape.length; r++)
+        for (let c = 0; c < current.shape[r].length; c++)
+          if (current.shape[r][c])
+            drawBlock(ctx, current.x + c, gy + r, current.shape[r][c], BLOCK, 0.2);
+    }
 
-  // current piece
-  for (let r = 0; r < current.shape.length; r++)
-    for (let c = 0; c < current.shape[r].length; c++)
-      drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+    // current piece
+    for (let r = 0; r < current.shape.length; r++)
+      for (let c = 0; c < current.shape[r].length; c++)
+        drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+  }
 
   drawEffects();
 }
@@ -597,6 +723,8 @@ function showOverlay(title, detail) {
   overlayTitle.textContent = title;
   overlayScore.textContent = detail;
   overlayTitle.classList.toggle('menu-title', isMenu || isAbility);
+  overlay.classList.toggle('reveal', screen === 'over' && !!rules.invisible);
+  challengeActions.classList.add('hidden');
   menuActions.classList.toggle('hidden', !isMenu);
   abilityActions.classList.toggle('hidden', !isAbility);
   gameActions.classList.toggle('hidden', isMenu || isAbility);
@@ -606,6 +734,7 @@ function showOverlay(title, detail) {
 function showMenu() {
   cancelAnimationFrame(animId);
   screen = 'menu';
+  rules = {};
   score = 0;
   lines = 0;
   level = 1;
@@ -618,10 +747,17 @@ function showMenu() {
   showOverlay('ELIGE MODO', '');
 }
 
-function endGame() {
+function endGame(won = false, reason = '') {
   screen = 'over';
   cancelAnimationFrame(animId);
-  showOverlay('GAME OVER', `Puntuación: ${score.toLocaleString()}`);
+  if (won) {
+    markCompleted(challenge);
+    reason = `Tiempo: ${formatTime(elapsed)}`;
+  }
+  draw();
+  showOverlay(won ? '¡SUPERADO!' : 'GAME OVER',
+    [reason, `Puntuación: ${score.toLocaleString()}`].filter(Boolean).join(' · '));
+  if (won) overlayTitle.classList.add('menu-title');
 }
 
 function togglePause() {
@@ -649,6 +785,10 @@ function loop(ts) {
   if (flash && (flash.ms -= dt) <= 0) flash = null;
   if (popup && (popup.ms -= dt) <= 0) popup = null;
   if (slowMs > 0) slowMs -= dt;
+  if (mode === 'challenge') {
+    tickChallenge(dt);
+    if (screen !== 'playing') return;
+  }
   if (dropAccum >= (slowMs > 0 ? dropInterval * 2 : dropInterval)) {
     dropAccum = 0;
     if (!collide(current.shape, current.x, current.y + 1)) {
@@ -666,11 +806,13 @@ function init() {
   cancelAnimationFrame(animId);
   screen = 'playing';
   overlay.classList.add('hidden');
-  board = createBoard();
+  rules = mode === 'challenge' ? CHALLENGES[challenge] : {};
+  board = rules.fixedBlocks ? fixedBoard() : createBoard();
   score = 0;
   lines = 0;
-  level = 1;
-  dropInterval = 1000;
+  setLevel();
+  elapsed = 0;
+  garbageMs = 0;
   dropAccum = 0;
   combo = 0;
   b2b = false;
@@ -745,7 +887,22 @@ menuBtn.addEventListener('click', showMenu);
 menuActions.addEventListener('click', e => {
   const button = e.target.closest('[data-mode]');
   if (!button) return;
+  if (button.dataset.mode === 'challenge') {
+    showChallenges();
+    return;
+  }
   mode = button.dataset.mode;
+  init();
+});
+challengeActions.addEventListener('click', e => {
+  const button = e.target.closest('[data-challenge]');
+  if (!button) return;
+  if (!button.dataset.challenge) {
+    showMenu();
+    return;
+  }
+  mode = 'challenge';
+  challenge = button.dataset.challenge;
   init();
 });
 

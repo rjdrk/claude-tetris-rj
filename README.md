@@ -43,7 +43,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Puntuación** por líneas (100 / 300 / 500 / 800 × nivel) con multiplicadores y bonus (ver [Puntuación](#puntuación)).
 - **Efectos** visuales y de sonido al limpiar líneas, con opción de silenciar.
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Menú de modos** al abrir el juego: **Clásico** y **Arcade**.
+- **Menú de modos** al abrir el juego: **Clásico**, **Arcade** y **Desafío** (ver [Desafíos](#desafíos)).
 - **Modo Arcade**: añade las piezas `+`, `U` e `Y` (12 % en total), una `3×3` hueca (3 %) y, tras un Tetris, una pieza `1×1` de recompensa.
 - **Power-ups** (Arcade): cada 5 líneas llega un bloque especial (ver [Power-ups](#power-ups)).
 - **Habilidades** (Arcade): una barra de energía que se llena al limpiar líneas (ver [Habilidades](#habilidades)).
@@ -119,6 +119,18 @@ Solo en Arcade. Cada línea llena un 10 % de la barra. Con la barra llena, `E` a
 | `2` | Cambiar la pieza actual por otra estándar |
 | `3` | Caída a la mitad de velocidad durante 10 s |
 | `4` | Deshacer la última colocación |
+
+### Desafíos
+
+Usan las 7 piezas estándar. Los superados se marcan con ✓ y se guardan en `localStorage`.
+
+| Desafío | Se gana al | Regla |
+| --- | --- | --- |
+| Sprint | Limpiar 40 líneas | Límite de 2 minutos |
+| Basura | Sobrevivir 2 minutos | Sube una fila con un hueco cada 10 s |
+| Bloques fijos | Eliminar todos los bloques grises | Tablero pre-colocado |
+| Invisible | Limpiar 20 líneas | Las piezas asentadas no se ven (sin pieza fantasma) |
+| Rotación inversa | Limpiar 40 líneas | Empieza en nivel 5; desde el 7 gira al revés |
 
 ### Puntuación
 

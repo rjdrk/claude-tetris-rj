@@ -194,6 +194,20 @@ kbd {
   display: none;
 }
 
+/* Deja ver el tablero al terminar el desafío "Invisible" */
+.overlay.reveal {
+  background: transparent;
+  backdrop-filter: none;
+  align-items: flex-start;
+}
+
+.overlay.reveal .overlay-box {
+  margin-top: 24px;
+  padding: 16px;
+  background: var(--overlay-bg);
+  border-radius: 8px;
+}
+
 .overlay-box {
   text-align: center;
   display: flex;
