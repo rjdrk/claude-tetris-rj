@@ -184,3 +184,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 ## Licencia
 
 Proyecto de uso libre con fines educativos y de práctica.
+
+### Modo claro / oscuro
+
+El juego arranca en modo oscuro. El botón de la esquina superior derecha (`#theme-toggle`) cambia a modo claro y viceversa; la elección se guarda en `localStorage`. Los colores de la interfaz son variables CSS al inicio de `style.css` (`:root` para oscuro, `[data-theme="light"]` para claro).
