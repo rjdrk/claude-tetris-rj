@@ -50,7 +50,7 @@ jobs:
             1. Lee .triage/issue.json, .triage/labels.json y .triage/issues.json (otros issues, para detectar duplicados).
             2. Busca en el código del repositorio la parte relacionada con el problema.
             3. Elige los labels que apliquen, únicamente de .triage/labels.json. Nunca uses "wontfix". Usa "duplicate" solo si puedes indicar el número del issue original.
-            4. Escribe el diagnóstico en Markdown, que se usará después para implementar la solución, con estas secciones:
+            4. Escribe el diagnóstico, que se usará después para implementar la solución. Se publicará tal cual como comentario del issue, así que usa GitHub Flavored Markdown válido: saltos de línea reales, código y nombres de archivo entre backticks, bloques de código cercados con su lenguaje, y sin envolver todo el diagnóstico en un bloque de código. Incluye estas secciones:
                ## Resumen
                ## Causa probable (con referencias archivo:línea)
                ## Archivos afectados
