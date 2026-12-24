@@ -41,6 +41,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Hold**: guarda una pieza para usarla después, una vez por pieza.
 - **Puntuación** por líneas (100 / 300 / 500 / 800 × nivel) con multiplicadores y bonus (ver [Puntuación](#puntuación)).
+- **Récords locales**: Top 5 con nombre, mejor combo y líneas máximas (ver [Récords](#récords)).
 - **Efectos** visuales y de sonido al limpiar líneas, con opción de silenciar.
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Menú de modos** al abrir el juego: **Clásico**, **Arcade** y **Desafío** (ver [Desafíos](#desafíos)).
@@ -142,6 +143,14 @@ Usan las 7 piezas estándar. Los superados se marcan con ✓ y se guardan en `lo
 | Combo (turnos seguidos limpiando) | ×1, ×2, ×3… |
 | Back-to-back (Tetris o T-spin seguidos) | ×1.5 |
 | Perfect Clear (tablero vacío) | +2000 × nivel |
+
+### Récords
+
+La pantalla de inicio y la de Game Over muestran una tabla con las 5 mejores puntuaciones (una sola para todos los modos), el mejor combo y el máximo de líneas en una partida. Se guardan en `localStorage`.
+
+- Al terminar una partida que entra en el top, su fila se resalta y puedes escribir tu nombre (máx. 12 caracteres). La puntuación ya queda guardada con el último nombre usado.
+- El mejor combo y las líneas máximas se actualizan aunque la partida no entre en el top. Abandonar desde la pausa no registra nada.
+- **Resetear récords** borra la tabla y las marcas; pide un segundo clic (**¿Seguro?**).
 
 ---
 
