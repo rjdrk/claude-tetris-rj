@@ -45,6 +45,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Menú de modos** al abrir el juego: **Clásico** y **Arcade**.
 - **Modo Arcade**: añade las piezas `+`, `U` e `Y` (12 % en total), una `3×3` hueca (3 %) y, tras un Tetris, una pieza `1×1` de recompensa.
+- **Power-ups** (Arcade): cada 5 líneas llega un bloque especial (ver [Power-ups](#power-ups)).
 - **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
 
 ---
@@ -91,6 +92,20 @@ Después abre `http://localhost:8000` en el navegador.
 | `C` / `Shift` | Guardar o intercambiar la pieza (hold) |
 | `P`       | Pausar / reanudar                 |
 | `M`       | Activar / silenciar el sonido     |
+
+### Power-ups
+
+Solo en Arcade. El efecto se activa al asentarse el bloque, que desaparece.
+
+| Bloque | Efecto |
+| --- | --- |
+| 💣 Bomba | Vacía el área 3×3 a su alrededor (10 pts × nivel por bloque) |
+| ⚡ Rayo | Elimina su fila y vacía su columna (10 pts × nivel por bloque) |
+| 🎨 Tinte | Convierte en comodines ★ el color del bloque de debajo (o el más frecuente) |
+| ⬇ Gravedad | Compacta los huecos de cada columna |
+| ❄ Congelar | Detiene la caída durante 5 s |
+
+Una fila con un comodín ★ se limpia aunque le falte un hueco.
 
 ### Puntuación
 

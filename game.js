@@ -18,6 +18,13 @@ const COLORS = [
   '#dce775', // Y - lime
   '#26a69a', // 1×1 - teal
   '#90a4ae', // 3×3 hueca - blue grey
+  '#7e57c2', // comodín
+  null,      // reservado
+  '#ef5350', // bomba
+  '#fbc02d', // rayo
+  '#ec407a', // tinte
+  '#8d6e63', // gravedad
+  '#29b6f6', // congelar
 ];
 
 const PIECES = [
@@ -34,6 +41,9 @@ const PIECES = [
   [[0,0,0,0],[10,10,10,10],[0,10,0,0],[0,0,0,0]], // Y
   [[11]],                                     // 1×1
   [[12,12,12],[12,0,12],[12,12,12]],          // 3×3 hueca
+  null,                                       // comodín (solo en tablero)
+  null,                                       // reservado
+  [[15]], [[16]], [[17]], [[18]], [[19]],     // power-ups
 ];
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
@@ -48,6 +58,13 @@ const STANDARD_TYPES = 7;
 const PENTOMINO_TYPES = [8, 9, 10];
 const SINGLE_TYPE = 11; // recompensa tras un Tetris
 const HOLLOW_TYPE = 12;
+const WILDCARD = 13; // una fila con comodín se limpia aunque le falte 1 hueco
+const BOMB = 15, RAY = 16, TINT = 17, GRAVITY = 18, FREEZE = 19;
+const POWERUPS = { [BOMB]: 'BOMBA', [RAY]: 'RAYO', [TINT]: 'TINTE', [GRAVITY]: 'GRAVEDAD', [FREEZE]: 'CONGELAR' };
+const ICONS = { [WILDCARD]: '★', [BOMB]: '💣', [RAY]: '⚡', [TINT]: '🎨', [GRAVITY]: '⬇', [FREEZE]: '❄' };
+const LINES_PER_POWERUP = 5; // solo en Arcade
+const BLOCK_SCORE = 10; // por bloque destruido con bomba o rayo
+const FREEZE_MS = 5000;
 const PENTOMINO_CHANCE = 0.12; // solo en Arcade
 const HOLLOW_CHANCE = 0.03;
 const QUEUE_SIZE = 5;
@@ -79,6 +96,7 @@ let board, current, queue, score, lines, level, lastTime, dropAccum, dropInterva
 let hold, holdUsed; // tipo de pieza guardada; holdUsed bloquea hasta asentar
 let combo = 0, b2b = false, lastRotate = false; // lastRotate: la última acción fue rotar
 let flash = null, popup = null;
+let nextPowerAt, freezeMs = 0;
 let audioCtx, muted = false;
 let mode = 'classic'; // 'classic' | 'arcade'
 let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
@@ -146,7 +164,10 @@ function merge() {
 
 function clearLines() {
   const rows = [];
-  board.forEach((row, r) => { if (row.every(v => v !== 0)) rows.push(r); });
+  board.forEach((row, r) => {
+    const gaps = row.filter(v => !v).length;
+    if (gaps === 0 || (gaps === 1 && row.includes(WILDCARD))) rows.push(r);
+  });
   for (const r of rows) {
     board.splice(r, 1);
     board.unshift(new Array(COLS).fill(0));
@@ -159,6 +180,52 @@ function isTSpin() {
   if (current.type !== T_TYPE || !lastRotate) return false;
   const corners = [[0, 0], [2, 0], [0, 2], [2, 2]].filter(([dx, dy]) => collide([[1]], current.x + dx, current.y + dy));
   return corners.length >= 3;
+}
+
+function mostFrequentColor() {
+  const count = {};
+  for (const v of board.flat())
+    if (v && v !== WILDCARD) count[v] = (count[v] || 0) + 1;
+  return Number(Object.keys(count).sort((a, b) => count[b] - count[a])[0]) || 0;
+}
+
+// El bloque del power-up ya está en board[y][x]; desaparece al activarse
+function activatePowerUp(type, x, y) {
+  board[y][x] = 0;
+  let destroyed = 0;
+  const destroy = (r, c) => {
+    if (board[r]?.[c]) { board[r][c] = 0; destroyed++; }
+  };
+
+  if (type === BOMB) {
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) destroy(y + dr, x + dc);
+  } else if (type === RAY) {
+    for (let r = 0; r < ROWS; r++) destroy(r, x);
+    for (let c = 0; c < COLS; c++) destroy(y, c);
+    board.splice(y, 1);
+    board.unshift(new Array(COLS).fill(0));
+  } else if (type === TINT) {
+    let target = board[y + 1]?.[x];
+    if (!target || target === WILDCARD) target = mostFrequentColor();
+    if (target) board = board.map(row => row.map(v => v === target ? WILDCARD : v));
+  } else if (type === GRAVITY) {
+    for (let c = 0; c < COLS; c++) {
+      const stack = board.map(row => row[c]).filter(v => v);
+      for (let r = ROWS - 1; r >= 0; r--) board[r][c] = stack.pop() || 0;
+    }
+  } else if (type === FREEZE) {
+    freezeMs = FREEZE_MS;
+  }
+
+  const points = destroyed * BLOCK_SCORE * level;
+  score += points;
+  showPopup(points ? [POWERUPS[type], `+${points.toLocaleString()}`] : [POWERUPS[type]]);
+  playTones([220, 165, 330]);
+
+  const rows = clearLines();
+  if (rows.length) scoreLock(rows, false);
+  else updateHUD(); // sin líneas no corta el combo
 }
 
 function scoreLock(rows, tspin) {
@@ -194,6 +261,12 @@ function scoreLock(rows, tspin) {
 
   // splice en 1: la 1×1 se ve en NEXT sin reemplazar la pieza ya anunciada
   if (mode === 'arcade' && n >= 4) queue.splice(1, 0, makePiece(SINGLE_TYPE));
+
+  while (mode === 'arcade' && lines >= nextPowerAt) {
+    const types = Object.keys(POWERUPS);
+    queue.splice(1, 0, makePiece(Number(types[Math.floor(Math.random() * types.length)])));
+    nextPowerAt += LINES_PER_POWERUP;
+  }
 
   flash = { rows, ms: FLASH_MS };
   const labels = [];
@@ -261,7 +334,8 @@ function softDrop() {
 function lockPiece() {
   const tspin = isTSpin();
   merge();
-  scoreLock(clearLines(), tspin);
+  if (current.type in POWERUPS) activatePowerUp(current.type, current.x, current.y);
+  else scoreLock(clearLines(), tspin);
   holdUsed = false;
   spawn();
   drawHold();
@@ -314,6 +388,15 @@ function drawBlock(context, x, y, colorIndex, size, alpha) {
   // highlight
   context.fillStyle = 'rgba(255,255,255,0.12)';
   context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  if (ICONS[colorIndex]) {
+    context.save();
+    context.font = `${size * 0.6}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#fff';
+    context.fillText(ICONS[colorIndex], (x + 0.5) * size, (y + 0.55) * size);
+    context.restore();
+  }
   context.globalAlpha = 1;
 }
 
@@ -360,13 +443,19 @@ function draw() {
 }
 
 function drawEffects() {
-  if (!flash && !popup) return;
+  if (!flash && !popup && freezeMs <= 0) return;
   const css = getComputedStyle(root);
   const accent = css.getPropertyValue('--accent').trim();
   if (flash) {
     ctx.globalAlpha = 0.6 * flash.ms / FLASH_MS;
     ctx.fillStyle = accent;
     for (const r of flash.rows) ctx.fillRect(0, r * BLOCK, COLS * BLOCK, BLOCK);
+  }
+  if (freezeMs > 0) {
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.textAlign = 'left'; // en la esquina, para no tapar la pieza al aparecer
+    ctx.fillStyle = accent;
+    ctx.fillText(`❄ ${Math.ceil(freezeMs / 1000)}s`, 8, 22);
   }
   if (popup) {
     const t = popup.ms / POPUP_MS; // 1 → 0
@@ -454,7 +543,8 @@ function togglePause() {
 function loop(ts) {
   const dt = Math.min(ts - lastTime, MAX_FRAME_MS);
   lastTime = ts;
-  dropAccum += dt;
+  if (freezeMs > 0) freezeMs -= dt;
+  else dropAccum += dt;
   if (flash && (flash.ms -= dt) <= 0) flash = null;
   if (popup && (popup.ms -= dt) <= 0) popup = null;
   if (dropAccum >= dropInterval) {
@@ -484,6 +574,8 @@ function init() {
   b2b = false;
   flash = null;
   popup = null;
+  nextPowerAt = LINES_PER_POWERUP;
+  freezeMs = 0;
   lastTime = performance.now();
   queue = [];
   fillQueue();
