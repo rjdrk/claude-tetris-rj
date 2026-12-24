@@ -119,10 +119,19 @@ const previewSection = document.getElementById('preview-section');
 const previewLabel = document.getElementById('preview-label');
 const extraCanvas = document.getElementById('extra-canvas');
 const extraCtx = extraCanvas.getContext('2d');
+const recordsSection = document.getElementById('records-section');
+const recordsNew = document.getElementById('records-new');
+const recordsForm = document.getElementById('records-form');
+const recordsName = document.getElementById('records-name');
+const recordsBody = document.getElementById('records-body');
+const recordsStats = document.getElementById('records-stats');
+const recordsReset = document.getElementById('records-reset');
 
 let board, current, queue, score, lines, level, lastTime, dropAccum, dropInterval, animId;
 let hold, holdUsed; // tipo de pieza guardada; holdUsed bloquea hasta asentar
 let combo = 0, b2b = false, lastRotate = false; // lastRotate: la última acción fue rotar
+let maxCombo = 0; // mejor combo de la partida
+let recordId = 0; // entrada del top que creó la última partida terminada
 let flash = null, popup = null;
 let nextPowerAt, freezeMs = 0;
 let energy = 0, previewLeft = 0, slowMs = 0;
@@ -285,6 +294,7 @@ function scoreLock(rows, tspin) {
   }
 
   combo++;
+  maxCombo = Math.max(maxCombo, combo);
   const difficult = tspin || n >= 4;
   const chained = difficult && b2b;
   b2b = difficult;
@@ -472,12 +482,79 @@ function markCompleted(id) {
   try { localStorage.setItem('challenges', JSON.stringify([...done, id])); } catch (e) {}
 }
 
+const MAX_RECORDS = 5;
+const DEFAULT_NAME = 'Jugador';
+const MODE_NAMES = { classic: 'Clásico', arcade: 'Arcade', challenge: 'Desafío' };
+
+// Lo guardado puede venir corrupto o editado a mano: solo se acepta la forma esperada
+function loadRecords() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem('records')); } catch (e) {}
+  const count = v => Number.isInteger(v) && v > 0 ? v : 0;
+  const top = Array.isArray(data?.top) ? data.top : [];
+  return {
+    top: top.filter(r => r && typeof r.name === 'string' && count(r.score))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, MAX_RECORDS),
+    combo: count(data?.combo),
+    lines: count(data?.lines),
+    name: typeof data?.name === 'string' && data.name ? data.name : DEFAULT_NAME,
+  };
+}
+
+function saveRecords(records) {
+  try { localStorage.setItem('records', JSON.stringify(records)); } catch (e) {}
+}
+
+// Se guarda ya al terminar, para que reiniciar sin pulsar "Guardar" no pierda la puntuación
+function recordGame() {
+  const records = loadRecords();
+  records.combo = Math.max(records.combo, maxCombo);
+  records.lines = Math.max(records.lines, lines);
+  recordId = Date.now();
+  if (score > 0) {
+    const entry = { id: recordId, name: records.name, score, mode };
+    const index = records.top.findIndex(r => score > r.score);
+    records.top.splice(index < 0 ? records.top.length : index, 0, entry);
+    records.top.length = Math.min(records.top.length, MAX_RECORDS);
+  }
+  saveRecords(records);
+}
+
+function renderRecords() {
+  const visible = screen === 'menu' || screen === 'over';
+  recordsSection.classList.toggle('hidden', !visible);
+  if (!visible) return;
+  const { top, combo: bestCombo, lines: maxLines } = loadRecords();
+  const current = screen === 'over' ? top.find(r => r.id === recordId) : undefined;
+  recordsNew.classList.toggle('hidden', !current);
+  recordsForm.classList.toggle('hidden', !current);
+  if (current) recordsName.value = current.name;
+
+  const rows = top.map((r, i) => {
+    const row = document.createElement('tr');
+    if (r === current) row.className = 'current';
+    for (const text of [`${i + 1}.`, r.name, MODE_NAMES[r.mode] || '', r.score.toLocaleString()])
+      row.insertCell().textContent = text;
+    return row;
+  });
+  if (!rows.length) {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = 'Sin récords todavía';
+    rows.push(row);
+  }
+  recordsBody.replaceChildren(...rows);
+  recordsStats.textContent = `Mejor combo: ${bestCombo ? `x${bestCombo}` : '—'} · Máx. líneas: ${maxLines}`;
+  recordsReset.textContent = 'Resetear récords';
+}
+
 function showChallenges() {
   const done = completedChallenges();
   challengeActions.innerHTML = Object.entries(CHALLENGES).map(([id, c]) =>
     `<button type="button" class="btn" data-challenge="${id}">${done.includes(id) ? '✓ ' : ''}${c.name}<small>${c.goal}</small></button>`
   ).join('') + '<button type="button" class="btn" data-challenge="">Volver</button>';
   overlayTitle.textContent = 'DESAFÍOS';
+  recordsSection.classList.add('hidden');
   menuActions.classList.add('hidden');
   challengeActions.classList.remove('hidden');
 }
@@ -489,13 +566,13 @@ function saveSnapshot() {
     queue: queue.map(p => p.type),
     piece: current.type,
     score: score - dropPoints,
-    lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs,
+    lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs, maxCombo,
   };
   dropPoints = 0;
 }
 
 function undo() {
-  ({ board, score, lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs } = snapshot);
+  ({ board, score, lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs, maxCombo } = snapshot);
   queue = snapshot.queue.map(makePiece);
   current = makePiece(snapshot.piece);
   snapshot = null;
@@ -720,6 +797,7 @@ function drawHold() {
 function showOverlay(title, detail) {
   const isMenu = screen === 'menu';
   const isAbility = screen === 'ability';
+  renderRecords();
   overlayTitle.textContent = title;
   overlayScore.textContent = detail;
   overlayTitle.classList.toggle('menu-title', isMenu || isAbility);
@@ -750,6 +828,7 @@ function showMenu() {
 function endGame(won = false, reason = '') {
   screen = 'over';
   cancelAnimationFrame(animId);
+  recordGame();
   if (won) {
     markCompleted(challenge);
     reason = `Tiempo: ${formatTime(elapsed)}`;
@@ -825,6 +904,7 @@ function init() {
   slowMs = 0;
   snapshot = null;
   dropPoints = 0;
+  maxCombo = 0;
   lastTime = performance.now();
   queue = [];
   fillQueue();
@@ -904,6 +984,32 @@ challengeActions.addEventListener('click', e => {
   mode = 'challenge';
   challenge = button.dataset.challenge;
   init();
+});
+// M y P son atajos globales: al escribir el nombre no deben llegar al juego
+recordsName.addEventListener('keydown', e => e.stopPropagation());
+// También al salir del campo, para no perder el nombre al pulsar "Reiniciar" o "Menú"
+function saveName() {
+  const records = loadRecords();
+  const entry = records.top.find(r => r.id === recordId);
+  if (!entry) return;
+  entry.name = records.name = recordsName.value.trim() || DEFAULT_NAME;
+  saveRecords(records);
+  renderRecords();
+}
+recordsName.addEventListener('change', saveName);
+recordsForm.addEventListener('submit', e => {
+  e.preventDefault();
+  saveName();
+  document.activeElement.blur(); // devuelve las teclas al juego
+});
+recordsReset.addEventListener('click', e => {
+  if (e.detail > 1) return; // un doble clic no cuenta como confirmación
+  if (recordsReset.textContent !== '¿Seguro?') {
+    recordsReset.textContent = '¿Seguro?';
+    return;
+  }
+  saveRecords({ top: [], combo: 0, lines: 0, name: loadRecords().name });
+  renderRecords();
 });
 
 function applyTheme(theme) {
