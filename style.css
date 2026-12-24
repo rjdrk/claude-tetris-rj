@@ -118,7 +118,8 @@ body {
 }
 
 #next-canvas,
-#hold-canvas {
+#hold-canvas,
+#extra-canvas {
   display: block;
   border: 1px solid var(--border);
   background: var(--board-bg);
@@ -131,6 +132,24 @@ body {
 
 #hold-canvas.locked {
   opacity: 0.35;
+}
+
+.panel-section.hidden {
+  display: none;
+}
+
+.energy-bar {
+  height: 8px;
+  background: var(--board-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#energy-fill {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
 }
 
 /* ---- Controles ---- */

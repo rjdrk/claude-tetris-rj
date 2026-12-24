@@ -65,6 +65,10 @@ const ICONS = { [WILDCARD]: '★', [BOMB]: '💣', [RAY]: '⚡', [TINT]: '🎨',
 const LINES_PER_POWERUP = 5; // solo en Arcade
 const BLOCK_SCORE = 10; // por bloque destruido con bomba o rayo
 const FREEZE_MS = 5000;
+const ENERGY_PER_LINE = 10; // % de la barra, solo en Arcade
+const MAX_ENERGY = 100;
+const PREVIEW_PIECES = 10;
+const SLOW_MS = 10000;
 const PENTOMINO_CHANCE = 0.12; // solo en Arcade
 const HOLLOW_CHANCE = 0.03;
 const QUEUE_SIZE = 5;
@@ -91,15 +95,26 @@ const root = document.documentElement;
 const comboEl = document.getElementById('combo');
 const b2bEl = document.getElementById('b2b');
 const soundToggle = document.getElementById('sound-toggle');
+const abilityActions = document.getElementById('ability-actions');
+const undoBtn = document.getElementById('undo-btn');
+const energySection = document.getElementById('energy-section');
+const energyFill = document.getElementById('energy-fill');
+const energyHint = document.getElementById('energy-hint');
+const previewSection = document.getElementById('preview-section');
+const previewLabel = document.getElementById('preview-label');
+const extraCanvas = document.getElementById('extra-canvas');
+const extraCtx = extraCanvas.getContext('2d');
 
 let board, current, queue, score, lines, level, lastTime, dropAccum, dropInterval, animId;
 let hold, holdUsed; // tipo de pieza guardada; holdUsed bloquea hasta asentar
 let combo = 0, b2b = false, lastRotate = false; // lastRotate: la última acción fue rotar
 let flash = null, popup = null;
 let nextPowerAt, freezeMs = 0;
+let energy = 0, previewLeft = 0, slowMs = 0;
+let snapshot = null, dropPoints = 0; // para deshacer la última colocación
 let audioCtx, muted = false;
 let mode = 'classic'; // 'classic' | 'arcade'
-let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
+let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'ability' | 'over'
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -255,6 +270,7 @@ function scoreLock(rows, tspin) {
 
   score += points;
   lines += n;
+  if (mode === 'arcade') energy = Math.min(MAX_ENERGY, energy + n * ENERGY_PER_LINE);
   level = Math.floor(lines / 10) + 1;
   dropInterval = Math.max(100, 1000 - (level - 1) * 90);
   updateHUD();
@@ -315,6 +331,7 @@ function ghostY() {
 function hardDrop() {
   const gy = ghostY();
   score += (gy - current.y) * 2;
+  dropPoints += (gy - current.y) * 2;
   if (gy > current.y) lastRotate = false;
   current.y = gy;
   lockPiece();
@@ -324,6 +341,7 @@ function softDrop() {
   if (!collide(current.shape, current.x, current.y + 1)) {
     current.y++;
     score += 1;
+    dropPoints += 1;
     lastRotate = false;
     updateHUD();
   } else {
@@ -333,12 +351,73 @@ function softDrop() {
 
 function lockPiece() {
   const tspin = isTSpin();
+  saveSnapshot();
   merge();
   if (current.type in POWERUPS) activatePowerUp(current.type, current.x, current.y);
   else scoreLock(clearLines(), tspin);
   holdUsed = false;
+  if (previewLeft > 0) previewLeft--;
   spawn();
   drawHold();
+  updateHUD();
+}
+
+// Estado previo a asentar la pieza actual, sin los puntos de su caída
+function saveSnapshot() {
+  snapshot = {
+    board: board.map(row => [...row]),
+    queue: queue.map(p => p.type),
+    piece: current.type,
+    score: score - dropPoints,
+    lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs,
+  };
+  dropPoints = 0;
+}
+
+function undo() {
+  ({ board, score, lines, level, dropInterval, combo, b2b, hold, holdUsed, previewLeft, nextPowerAt, freezeMs } = snapshot);
+  queue = snapshot.queue.map(makePiece);
+  current = makePiece(snapshot.piece);
+  snapshot = null;
+  flash = null;
+  popup = null;
+  lastRotate = false;
+  dropAccum = 0;
+}
+
+function openAbilities() {
+  if (energy < MAX_ENERGY) return;
+  screen = 'ability';
+  cancelAnimationFrame(animId);
+  undoBtn.disabled = !snapshot;
+  showOverlay('HABILIDAD', '');
+}
+
+// 1 ver 5 piezas · 2 cambiar pieza · 3 ralentizar · 4 deshacer
+function useAbility(n) {
+  if (n === 1) {
+    previewLeft = PREVIEW_PIECES;
+  } else if (n === 2) {
+    const options = Array.from({ length: STANDARD_TYPES }, (_, i) => i + 1)
+      .filter(type => type !== current.type)
+      .map(makePiece)
+      .filter(p => !collide(p.shape, p.x, p.y));
+    if (!options.length) return;
+    current = options[Math.floor(Math.random() * options.length)];
+    lastRotate = false;
+    dropAccum = 0;
+  } else if (n === 3) {
+    slowMs = SLOW_MS;
+  } else if (n === 4 && snapshot) {
+    undo();
+  } else {
+    return;
+  }
+  energy = 0;
+  updateHUD();
+  drawNext();
+  drawHold();
+  resume();
 }
 
 function holdPiece() {
@@ -377,6 +456,9 @@ function updateHUD() {
   levelEl.textContent = level;
   comboEl.textContent = combo ? `x${combo}` : '—';
   b2bEl.textContent = b2b ? 'B2B listo' : '';
+  energySection.classList.toggle('hidden', mode !== 'arcade' || screen === 'menu');
+  energyFill.style.width = `${energy}%`;
+  energyHint.textContent = energy >= MAX_ENERGY ? 'PULSA E' : `${energy}%`;
 }
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
@@ -443,7 +525,7 @@ function draw() {
 }
 
 function drawEffects() {
-  if (!flash && !popup && freezeMs <= 0) return;
+  if (!flash && !popup && freezeMs <= 0 && slowMs <= 0) return;
   const css = getComputedStyle(root);
   const accent = css.getPropertyValue('--accent').trim();
   if (flash) {
@@ -451,11 +533,14 @@ function drawEffects() {
     ctx.fillStyle = accent;
     for (const r of flash.rows) ctx.fillRect(0, r * BLOCK, COLS * BLOCK, BLOCK);
   }
-  if (freezeMs > 0) {
+  const status = [];
+  if (freezeMs > 0) status.push(`❄ ${Math.ceil(freezeMs / 1000)}s`);
+  if (slowMs > 0) status.push(`🐢 ${Math.ceil(slowMs / 1000)}s`);
+  if (status.length) {
     ctx.font = 'bold 16px system-ui, sans-serif';
     ctx.textAlign = 'left'; // en la esquina, para no tapar la pieza al aparecer
     ctx.fillStyle = accent;
-    ctx.fillText(`❄ ${Math.ceil(freezeMs / 1000)}s`, 8, 22);
+    status.forEach((text, i) => ctx.fillText(text, 8, 22 + i * 20));
   }
   if (popup) {
     const t = popup.ms / POPUP_MS; // 1 → 0
@@ -474,19 +559,29 @@ function drawEffects() {
   ctx.globalAlpha = 1;
 }
 
-function drawPreview(context, shape) {
-  const NB = 30;
+function drawPreview(context, shape, size = 30, cellX = 0, cellY = 0) {
   const offX = Math.floor((4 - shape[0].length) / 2);
   const offY = Math.floor((4 - shape.length) / 2);
   for (let r = 0; r < shape.length; r++)
     for (let c = 0; c < shape[r].length; c++)
-      drawBlock(context, offX + c, offY + r, shape[r][c], NB);
+      drawBlock(context, cellX + offX + c, cellY + offY + r, shape[r][c], size);
 }
 
 function drawNext() {
   nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  drawExtra();
   if (screen === 'menu') return;
   drawPreview(nextCtx, queue[0].shape);
+}
+
+// Habilidad "ver 5 piezas": las 4 que siguen a NEXT
+function drawExtra() {
+  const active = screen !== 'menu' && previewLeft > 0;
+  previewSection.classList.toggle('hidden', !active);
+  extraCtx.clearRect(0, 0, extraCanvas.width, extraCanvas.height);
+  if (!active) return;
+  previewLabel.textContent = `SIGUIENTES (${previewLeft})`;
+  queue.slice(1, 5).forEach((p, i) => drawPreview(extraCtx, p.shape, 15, (i % 2) * 4, Math.floor(i / 2) * 4));
 }
 
 function drawHold() {
@@ -498,11 +593,13 @@ function drawHold() {
 
 function showOverlay(title, detail) {
   const isMenu = screen === 'menu';
+  const isAbility = screen === 'ability';
   overlayTitle.textContent = title;
   overlayScore.textContent = detail;
-  overlayTitle.classList.toggle('menu-title', isMenu);
+  overlayTitle.classList.toggle('menu-title', isMenu || isAbility);
   menuActions.classList.toggle('hidden', !isMenu);
-  gameActions.classList.toggle('hidden', isMenu);
+  abilityActions.classList.toggle('hidden', !isAbility);
+  gameActions.classList.toggle('hidden', isMenu || isAbility);
   overlay.classList.remove('hidden');
 }
 
@@ -533,11 +630,15 @@ function togglePause() {
     cancelAnimationFrame(animId);
     showOverlay('PAUSA', '');
   } else if (screen === 'paused') {
-    screen = 'playing';
-    overlay.classList.add('hidden');
-    lastTime = performance.now();
-    loop(lastTime);
+    resume();
   }
+}
+
+function resume() {
+  screen = 'playing';
+  overlay.classList.add('hidden');
+  lastTime = performance.now();
+  loop(lastTime);
 }
 
 function loop(ts) {
@@ -547,7 +648,8 @@ function loop(ts) {
   else dropAccum += dt;
   if (flash && (flash.ms -= dt) <= 0) flash = null;
   if (popup && (popup.ms -= dt) <= 0) popup = null;
-  if (dropAccum >= dropInterval) {
+  if (slowMs > 0) slowMs -= dt;
+  if (dropAccum >= (slowMs > 0 ? dropInterval * 2 : dropInterval)) {
     dropAccum = 0;
     if (!collide(current.shape, current.x, current.y + 1)) {
       current.y++;
@@ -576,6 +678,11 @@ function init() {
   popup = null;
   nextPowerAt = LINES_PER_POWERUP;
   freezeMs = 0;
+  energy = 0;
+  previewLeft = 0;
+  slowMs = 0;
+  snapshot = null;
+  dropPoints = 0;
   lastTime = performance.now();
   queue = [];
   fillQueue();
@@ -590,6 +697,11 @@ function init() {
 document.addEventListener('keydown', e => {
   if (e.code === 'KeyM') { setMuted(!muted); return; }
   if (e.code === 'KeyP') { togglePause(); return; }
+  if (screen === 'ability') {
+    if (e.code === 'Escape' || e.code === 'KeyE') resume();
+    else useAbility(Number(e.code.match(/^(?:Digit|Numpad)([1-4])$/)?.[1]));
+    return;
+  }
   if (screen !== 'playing') return;
   switch (e.code) {
     case 'ArrowLeft':
@@ -614,11 +726,21 @@ document.addEventListener('keydown', e => {
     case 'ShiftRight':
       holdPiece();
       break;
+    case 'KeyE':
+      openAbilities();
+      break;
   }
   updateHUD();
 });
 
 restartBtn.addEventListener('click', init);
+abilityActions.addEventListener('click', e => {
+  const button = e.target.closest('[data-ability]');
+  if (!button) return;
+  const n = Number(button.dataset.ability);
+  if (n) useAbility(n);
+  else resume(); // 0 = cancelar
+});
 menuBtn.addEventListener('click', showMenu);
 menuActions.addEventListener('click', e => {
   const button = e.target.closest('[data-mode]');
