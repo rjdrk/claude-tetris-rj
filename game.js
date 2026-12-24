@@ -27,6 +27,13 @@ const PIECES = [
 ];
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
+const TSPIN_SCORES = [400, 800, 1200, 1600]; // por 0-3 líneas
+const EXTRA_ROW_SCORE = 200; // por cada fila a partir de la quinta
+const B2B_MULTIPLIER = 1.5;
+const PERFECT_CLEAR_SCORE = 2000;
+const FLASH_MS = 200;
+const POPUP_MS = 1000;
+const T_TYPE = 3;
 const QUEUE_SIZE = 5;
 const MAX_FRAME_MS = 100; // evita saltos tras cambiar de pestaña
 
@@ -48,9 +55,15 @@ const menuActions = document.getElementById('menu-actions');
 const gameActions = document.getElementById('game-actions');
 const themeToggle = document.getElementById('theme-toggle');
 const root = document.documentElement;
+const comboEl = document.getElementById('combo');
+const b2bEl = document.getElementById('b2b');
+const soundToggle = document.getElementById('sound-toggle');
 
 let board, current, queue, score, lines, level, lastTime, dropAccum, dropInterval, animId;
 let hold, holdUsed; // tipo de pieza guardada; holdUsed bloquea hasta asentar
+let combo = 0, b2b = false, lastRotate = false; // lastRotate: la última acción fue rotar
+let flash = null, popup = null;
+let audioCtx, muted = false;
 let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
 
 function createBoard() {
@@ -95,6 +108,7 @@ function tryRotate() {
     if (!collide(rotated, current.x + kick, current.y)) {
       current.shape = rotated;
       current.x += kick;
+      lastRotate = true;
       return;
     }
   }
@@ -108,22 +122,89 @@ function merge() {
 }
 
 function clearLines() {
-  let cleared = 0;
-  for (let r = ROWS - 1; r >= 0; r--) {
-    if (board[r].every(v => v !== 0)) {
-      board.splice(r, 1);
-      board.unshift(new Array(COLS).fill(0));
-      cleared++;
-      r++;
+  const rows = [];
+  board.forEach((row, r) => { if (row.every(v => v !== 0)) rows.push(r); });
+  for (const r of rows) {
+    board.splice(r, 1);
+    board.unshift(new Array(COLS).fill(0));
+  }
+  return rows;
+}
+
+// T rotada en último lugar y con 3 de las 4 esquinas de su caja ocupadas
+function isTSpin() {
+  if (current.type !== T_TYPE || !lastRotate) return false;
+  const corners = [[0, 0], [2, 0], [0, 2], [2, 2]].filter(([dx, dy]) => collide([[1]], current.x + dx, current.y + dy));
+  return corners.length >= 3;
+}
+
+function scoreLock(rows, tspin) {
+  const n = rows.length;
+  if (!n) {
+    combo = 0;
+    if (tspin) {
+      const points = TSPIN_SCORES[0] * level;
+      score += points;
+      showPopup(['T-SPIN', `+${points.toLocaleString()}`]);
+      playTones([440, 660]);
     }
-  }
-  if (cleared) {
-    lines += cleared;
-    score += (LINE_SCORES[cleared] || 0) * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
+    return;
   }
+
+  combo++;
+  const difficult = tspin || n >= 4;
+  const chained = difficult && b2b;
+  b2b = difficult;
+  const base = tspin ? TSPIN_SCORES[n]
+    : n <= 4 ? LINE_SCORES[n]
+    : LINE_SCORES[4] + (n - 4) * EXTRA_ROW_SCORE;
+  let points = Math.round(base * level * combo * (chained ? B2B_MULTIPLIER : 1));
+  const perfect = board.every(row => row.every(v => !v));
+  if (perfect) points += PERFECT_CLEAR_SCORE * level;
+
+  score += points;
+  lines += n;
+  level = Math.floor(lines / 10) + 1;
+  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+  updateHUD();
+
+  flash = { rows, ms: FLASH_MS };
+  const labels = [];
+  if (tspin) labels.push('T-SPIN');
+  else if (n >= 4) labels.push('TETRIS');
+  if (chained) labels.push('BACK-TO-BACK');
+  if (combo > 1) labels.push(`COMBO x${combo}`);
+  if (perfect) labels.push('PERFECT CLEAR');
+  if (labels.length) showPopup([...labels, `+${points.toLocaleString()}`]);
+
+  const note = 330 * 2 ** (Math.min(combo - 1, 12) / 6); // sube con el combo
+  const notes = [note, note * 1.25];
+  if (difficult) notes.push(note * 1.5, note * 2);
+  if (perfect) notes.push(note * 2.5, note * 3);
+  playTones(notes);
+}
+
+function showPopup(labels) {
+  popup = { labels, ms: POPUP_MS };
+}
+
+function playTones(freqs) {
+  if (muted || typeof AudioContext === 'undefined') return;
+  audioCtx = audioCtx || new AudioContext();
+  audioCtx.resume();
+  freqs.forEach((freq, i) => {
+    const start = audioCtx.currentTime + i * 0.07;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.05, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + 0.12);
+  });
 }
 
 function ghostY() {
@@ -135,6 +216,7 @@ function ghostY() {
 function hardDrop() {
   const gy = ghostY();
   score += (gy - current.y) * 2;
+  if (gy > current.y) lastRotate = false;
   current.y = gy;
   lockPiece();
 }
@@ -143,6 +225,7 @@ function softDrop() {
   if (!collide(current.shape, current.x, current.y + 1)) {
     current.y++;
     score += 1;
+    lastRotate = false;
     updateHUD();
   } else {
     lockPiece();
@@ -150,8 +233,9 @@ function softDrop() {
 }
 
 function lockPiece() {
+  const tspin = isTSpin();
   merge();
-  clearLines();
+  scoreLock(clearLines(), tspin);
   holdUsed = false;
   spawn();
   drawHold();
@@ -163,6 +247,7 @@ function holdPiece() {
   hold = current.type;
   holdUsed = true;
   dropAccum = 0;
+  lastRotate = false;
   if (stored === null) {
     spawn();
   } else {
@@ -179,6 +264,7 @@ function fillQueue() {
 function spawn() {
   current = queue.shift();
   fillQueue();
+  lastRotate = false;
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
@@ -189,6 +275,8 @@ function updateHUD() {
   scoreEl.textContent = score.toLocaleString();
   linesEl.textContent = lines;
   levelEl.textContent = level;
+  comboEl.textContent = combo ? `x${combo}` : '—';
+  b2bEl.textContent = b2b ? 'B2B listo' : '';
 }
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
@@ -241,6 +329,34 @@ function draw() {
   for (let r = 0; r < current.shape.length; r++)
     for (let c = 0; c < current.shape[r].length; c++)
       drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+
+  drawEffects();
+}
+
+function drawEffects() {
+  if (!flash && !popup) return;
+  const css = getComputedStyle(root);
+  const accent = css.getPropertyValue('--accent').trim();
+  if (flash) {
+    ctx.globalAlpha = 0.6 * flash.ms / FLASH_MS;
+    ctx.fillStyle = accent;
+    for (const r of flash.rows) ctx.fillRect(0, r * BLOCK, COLS * BLOCK, BLOCK);
+  }
+  if (popup) {
+    const t = popup.ms / POPUP_MS; // 1 → 0
+    ctx.globalAlpha = Math.min(1, t * 2);
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = css.getPropertyValue('--board-bg').trim();
+    ctx.fillStyle = accent;
+    popup.labels.forEach((label, i) => {
+      const y = canvas.height / 3 + i * 28 + t * 20;
+      ctx.strokeText(label, canvas.width / 2, y);
+      ctx.fillText(label, canvas.width / 2, y);
+    });
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawPreview(context, shape) {
@@ -281,6 +397,8 @@ function showMenu() {
   score = 0;
   lines = 0;
   level = 1;
+  combo = 0;
+  b2b = false;
   updateHUD();
   draw();
   drawNext();
@@ -311,10 +429,13 @@ function loop(ts) {
   const dt = Math.min(ts - lastTime, MAX_FRAME_MS);
   lastTime = ts;
   dropAccum += dt;
+  if (flash && (flash.ms -= dt) <= 0) flash = null;
+  if (popup && (popup.ms -= dt) <= 0) popup = null;
   if (dropAccum >= dropInterval) {
     dropAccum = 0;
     if (!collide(current.shape, current.x, current.y + 1)) {
       current.y++;
+      lastRotate = false;
     } else {
       lockPiece();
     }
@@ -333,6 +454,10 @@ function init() {
   level = 1;
   dropInterval = 1000;
   dropAccum = 0;
+  combo = 0;
+  b2b = false;
+  flash = null;
+  popup = null;
   lastTime = performance.now();
   queue = [];
   fillQueue();
@@ -345,14 +470,15 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.code === 'KeyM') { setMuted(!muted); return; }
   if (e.code === 'KeyP') { togglePause(); return; }
   if (screen !== 'playing') return;
   switch (e.code) {
     case 'ArrowLeft':
-      if (!collide(current.shape, current.x - 1, current.y)) current.x--;
+      if (!collide(current.shape, current.x - 1, current.y)) { current.x--; lastRotate = false; }
       break;
     case 'ArrowRight':
-      if (!collide(current.shape, current.x + 1, current.y)) current.x++;
+      if (!collide(current.shape, current.x + 1, current.y)) { current.x++; lastRotate = false; }
       break;
     case 'ArrowDown':
       softDrop();
@@ -396,7 +522,23 @@ themeToggle.addEventListener('click', () => {
   themeToggle.blur(); // evita que Space/Enter reactiven el botón
 });
 
+function setMuted(value) {
+  muted = value;
+  soundToggle.setAttribute('aria-checked', String(!muted));
+  soundToggle.textContent = muted ? '🔇 Silencio' : '🔊 Sonido';
+  try { localStorage.setItem('muted', String(muted)); } catch (e) {}
+}
+
+soundToggle.addEventListener('click', () => {
+  setMuted(!muted);
+  soundToggle.blur();
+});
+
 showMenu();
+
+let savedMuted = null;
+try { savedMuted = localStorage.getItem('muted'); } catch (e) {}
+setMuted(savedMuted === 'true');
 
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('theme'); } catch (e) {}

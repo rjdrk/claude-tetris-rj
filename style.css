@@ -241,7 +241,8 @@ kbd {
 }
 
 /* ---- Toggle de tema ---- */
-#theme-toggle {
+#theme-toggle,
+#sound-toggle {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -255,11 +256,17 @@ kbd {
   cursor: pointer;
 }
 
-#theme-toggle:hover {
+#sound-toggle {
+  top: 58px;
+}
+
+#theme-toggle:hover,
+#sound-toggle:hover {
   border-color: var(--accent);
 }
 
-#theme-toggle:focus-visible {
+#theme-toggle:focus-visible,
+#sound-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

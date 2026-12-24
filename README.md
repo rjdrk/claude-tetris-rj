@@ -40,7 +40,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Pieza fantasma** (_ghost piece_): muestra dónde aterrizará la pieza actual.
 - **Vista previa** de la siguiente pieza.
 - **Hold**: guarda una pieza para usarla después, una vez por pieza.
-- **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
+- **Puntuación** por líneas (100 / 300 / 500 / 800 × nivel) con multiplicadores y bonus (ver [Puntuación](#puntuación)).
+- **Efectos** visuales y de sonido al limpiar líneas, con opción de silenciar.
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Menú de modos** al abrir el juego. Por ahora está disponible **Clásico**.
 - **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
@@ -88,6 +89,18 @@ Después abre `http://localhost:8000` en el navegador.
 | `Espacio` | Hard drop (caída instantánea)     |
 | `C` / `Shift` | Guardar o intercambiar la pieza (hold) |
 | `P`       | Pausar / reanudar                 |
+| `M`       | Activar / silenciar el sonido     |
+
+### Puntuación
+
+| Jugada | Puntos |
+| --- | --- |
+| 1 / 2 / 3 / 4 líneas | 100 / 300 / 500 / 800 × nivel |
+| Cada fila a partir de la quinta | +200 |
+| T-spin con 0 / 1 / 2 / 3 líneas | 400 / 800 / 1200 / 1600 × nivel |
+| Combo (turnos seguidos limpiando) | ×1, ×2, ×3… |
+| Back-to-back (Tetris o T-spin seguidos) | ×1.5 |
+| Perfect Clear (tablero vacío) | +2000 × nivel |
 
 ---
 
