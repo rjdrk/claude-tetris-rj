@@ -232,7 +232,7 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `SKINS`        | Paleta y dibujo de celda de cada skin    | 4 skins               |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
@@ -247,3 +247,16 @@ Proyecto de uso libre con fines educativos y de práctica.
 ### Modo claro / oscuro
 
 El juego arranca en modo oscuro. El botón de la esquina superior derecha (`#theme-toggle`) cambia a modo claro y viceversa; la elección se guarda en `localStorage`. Los colores de la interfaz son variables CSS al inicio de `style.css` (`:root` para oscuro, `[data-theme="light"]` para claro).
+
+### Skins
+
+El selector de la derecha (`#skin-picker`) cambia la apariencia sin recargar; la elección se guarda en `localStorage`.
+
+| Skin | Apariencia |
+| --- | --- |
+| Retro | Bloques cuadrados de colores planos (por defecto) |
+| Neon | Fondo negro y bloques con brillo; ignora el modo claro |
+| Pastel | Colores suaves y bordes redondeados |
+| Pixel art | Textura de píxeles sobre cada bloque |
+
+Retro, Pastel y Pixel art respetan el modo claro / oscuro. Para añadir una skin: una entrada en `SKINS` (`game.js`) con `name`, `colors` (índices 0–19) y `drawCell`, su botón en `#skin-picker` y, si cambia la interfaz, sus variables en `style.css`.

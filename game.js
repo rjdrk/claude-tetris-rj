@@ -4,28 +4,108 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
-  null,
-  '#4dd0e1', // I - cyan
-  '#ffd54f', // O - yellow
-  '#ba68c8', // T - purple
-  '#81c784', // S - green
-  '#e57373', // Z - red
-  '#8ab4f8', // J - pale blue
-  '#ffb74d', // L - orange
-  '#f06292', // + - pink
-  '#a1887f', // U - brown
-  '#dce775', // Y - lime
-  '#26a69a', // 1×1 - teal
-  '#90a4ae', // 3×3 hueca - blue grey
-  '#7e57c2', // comodín
-  '#757575', // basura / bloque fijo
-  '#ef5350', // bomba
-  '#fbc02d', // rayo
-  '#ec407a', // tinte
-  '#8d6e63', // gravedad
-  '#29b6f6', // congelar
-];
+// Índices 1-19: I O T S Z J L + U Y 1×1 3×3 comodín basura bomba rayo tinte gravedad congelar
+// drawCell pinta una celda de lado size cuya esquina es (px, py); alpha e iconos los pone drawBlock
+const SKINS = {
+  retro: {
+    name: 'Retro',
+    colors: [
+      null,
+      '#4dd0e1', // I - cyan
+      '#ffd54f', // O - yellow
+      '#ba68c8', // T - purple
+      '#81c784', // S - green
+      '#e57373', // Z - red
+      '#8ab4f8', // J - pale blue
+      '#ffb74d', // L - orange
+      '#f06292', // + - pink
+      '#a1887f', // U - brown
+      '#dce775', // Y - lime
+      '#26a69a', // 1×1 - teal
+      '#90a4ae', // 3×3 hueca - blue grey
+      '#7e57c2', // comodín
+      '#757575', // basura / bloque fijo
+      '#ef5350', // bomba
+      '#fbc02d', // rayo
+      '#ec407a', // tinte
+      '#8d6e63', // gravedad
+      '#29b6f6', // congelar
+    ],
+    drawCell(context, px, py, size, color) {
+      context.fillStyle = color;
+      context.fillRect(px + 1, py + 1, size - 2, size - 2);
+      // highlight
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(px + 1, py + 1, size - 2, 4);
+    },
+  },
+  neon: {
+    name: 'Neon',
+    colors: [
+      null,
+      '#00e5ff', '#ffea00', '#d500f9', '#39ff14', '#ff1744', '#2979ff', '#ff9100',
+      '#ff4fd8', '#ff7043', '#c6ff00', '#00ffc3', '#80d8ff', '#7c4dff', '#8c8ca8',
+      '#ff3d3d', '#ffc400', '#ff2d95', '#d4884a', '#18a8ff',
+    ],
+    drawCell(context, px, py, size, color) {
+      const inset = size * 0.1;
+      context.save();
+      context.shadowColor = color;
+      context.shadowBlur = size * 0.5;
+      context.fillStyle = color;
+      context.fillRect(px + inset, py + inset, size - inset * 2, size - inset * 2);
+      context.restore();
+      // núcleo oscuro: deja un tubo de luz alrededor
+      context.fillStyle = 'rgba(0,0,0,0.45)';
+      context.fillRect(px + inset * 2, py + inset * 2, size - inset * 4, size - inset * 4);
+    },
+  },
+  pastel: {
+    name: 'Pastel',
+    colors: [
+      null,
+      '#a8e6ef', '#ffe9a3', '#d7b8f0', '#b8e6b9', '#f6b0b0', '#b9cdf7', '#ffd0a3',
+      '#f8bbd0', '#d3bdb4', '#e6efa3', '#9edbd2', '#c3d3dc', '#a78fdc', '#b4b4bc',
+      '#f29d9a', '#fbd97f', '#f5a0bf', '#bda294', '#85c9ee',
+    ],
+    drawCell(context, px, py, size, color) {
+      context.fillStyle = color;
+      // sin roundRect (navegadores antiguos) se pinta cuadrado en vez de romper el bucle
+      if (!context.roundRect) { context.fillRect(px + 1, py + 1, size - 2, size - 2); return; }
+      context.beginPath();
+      context.roundRect(px + 1, py + 1, size - 2, size - 2, size * 0.3);
+      context.fill();
+      context.fillStyle = 'rgba(255,255,255,0.35)';
+      context.beginPath();
+      context.roundRect(px + size * 0.2, py + size * 0.12, size * 0.6, size * 0.18, size * 0.09);
+      context.fill();
+    },
+  },
+  pixel: {
+    name: 'Pixel art',
+    colors: [
+      null,
+      '#29c4d9', '#e8b923', '#9c4fc4', '#4caf50', '#d84343', '#3f6fd1', '#e8802b',
+      '#d9508a', '#8d6a58', '#a9c23f', '#1f9e8f', '#6f8b99', '#6a45b8', '#6b6b6b',
+      '#c62828', '#d99a00', '#c2306a', '#6d4c41', '#1e88c9',
+    ],
+    drawCell(context, px, py, size, color) {
+      context.fillStyle = color;
+      context.fillRect(px, py, size, size);
+      const unit = size / PIXEL_PATTERN.length; // 6 px en el tablero, 3 px en las vistas de 15
+      PIXEL_PATTERN.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++) {
+          if (row[c] === '.') continue;
+          context.fillStyle = row[c] === '+' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
+          context.fillRect(px + c * unit, py + r * unit, unit, unit);
+        }
+      });
+    },
+  },
+};
+
+// Textura fija (+ luz, - sombra): sin Math.random para que no parpadee
+const PIXEL_PATTERN = ['++++-', '+...-', '+.+.-', '+..--', '-----'];
 
 const PIECES = [
   null,
@@ -105,6 +185,7 @@ const root = document.documentElement;
 const comboEl = document.getElementById('combo');
 const b2bEl = document.getElementById('b2b');
 const soundToggle = document.getElementById('sound-toggle');
+const skinPicker = document.getElementById('skin-picker');
 const abilityActions = document.getElementById('ability-actions');
 const challengeActions = document.getElementById('challenge-actions');
 const objectiveSection = document.getElementById('objective-section');
@@ -584,13 +665,9 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const skin = SKINS[root.dataset.skin] ?? SKINS.retro;
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  skin.drawCell(context, x * size, y * size, size, skin.colors[colorIndex]);
   if (ICONS[colorIndex]) {
     context.save();
     context.font = `${size * 0.6}px system-ui, sans-serif`;
@@ -936,6 +1013,24 @@ soundToggle.addEventListener('click', () => {
   soundToggle.blur();
 });
 
+function applySkin(id) {
+  if (!Object.hasOwn(SKINS, id)) id = 'retro';
+  root.dataset.skin = id;
+  for (const button of skinPicker.querySelectorAll('button'))
+    button.setAttribute('aria-pressed', String(button.dataset.skin === id));
+  try { localStorage.setItem('skin', id); } catch (e) {}
+  draw();
+  drawNext();
+  drawHold();
+}
+
+skinPicker.addEventListener('click', e => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  applySkin(button.dataset.skin);
+  button.blur(); // evita que Space/Enter reactiven el botón
+});
+
 showMenu();
 
 let savedMuted = null;
@@ -945,3 +1040,7 @@ setMuted(savedMuted === 'true');
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('theme'); } catch (e) {}
 applyTheme(savedTheme === 'light' ? 'light' : 'dark');
+
+let savedSkin = null;
+try { savedSkin = localStorage.getItem('skin'); } catch (e) {}
+applySkin(savedSkin);
