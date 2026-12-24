@@ -187,8 +187,23 @@ kbd {
   color: var(--accent);
 }
 
-#restart-btn {
+#overlay-title.menu-title {
+  color: var(--accent);
+}
+
+.overlay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 8px;
+  min-width: 180px;
+}
+
+.overlay-actions.hidden {
+  display: none;
+}
+
+.btn {
   background: var(--accent);
   color: var(--accent-contrast);
   border: none;
@@ -201,8 +216,19 @@ kbd {
   transition: background 0.15s;
 }
 
-#restart-btn:hover {
+.btn:hover:enabled {
   background: var(--accent-hover);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn small {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 /* ---- Toggle de tema ---- */

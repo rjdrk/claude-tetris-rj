@@ -27,6 +27,8 @@ const PIECES = [
 ];
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
+const QUEUE_SIZE = 5;
+const MAX_FRAME_MS = 100; // evita saltos tras cambiar de pestaña
 
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
@@ -39,10 +41,14 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
+const menuBtn = document.getElementById('menu-btn');
+const menuActions = document.getElementById('menu-actions');
+const gameActions = document.getElementById('game-actions');
 const themeToggle = document.getElementById('theme-toggle');
 const root = document.documentElement;
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let board, current, queue, score, lines, level, lastTime, dropAccum, dropInterval, animId;
+let screen = 'menu'; // 'menu' | 'playing' | 'paused' | 'over'
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -143,9 +149,13 @@ function lockPiece() {
   spawn();
 }
 
+function fillQueue() {
+  while (queue.length < QUEUE_SIZE) queue.push(randomPiece());
+}
+
 function spawn() {
-  current = next;
-  next = randomPiece();
+  current = queue.shift();
+  fillQueue();
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
@@ -190,6 +200,7 @@ function drawGrid() {
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
+  if (screen === 'menu') return;
 
   // board
   for (let r = 0; r < ROWS; r++)
@@ -212,7 +223,8 @@ function draw() {
 function drawNext() {
   const NB = 30;
   nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
-  const shape = next.shape;
+  if (screen === 'menu') return;
+  const shape = queue[0].shape;
   const offX = Math.floor((4 - shape[0].length) / 2);
   const offY = Math.floor((4 - shape.length) / 2);
   for (let r = 0; r < shape.length; r++)
@@ -220,31 +232,49 @@ function drawNext() {
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
 }
 
-function endGame() {
-  gameOver = true;
-  cancelAnimationFrame(animId);
-  overlayTitle.textContent = 'GAME OVER';
-  overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
+function showOverlay(title, detail) {
+  const isMenu = screen === 'menu';
+  overlayTitle.textContent = title;
+  overlayScore.textContent = detail;
+  overlayTitle.classList.toggle('menu-title', isMenu);
+  menuActions.classList.toggle('hidden', !isMenu);
+  gameActions.classList.toggle('hidden', isMenu);
   overlay.classList.remove('hidden');
 }
 
+function showMenu() {
+  cancelAnimationFrame(animId);
+  screen = 'menu';
+  score = 0;
+  lines = 0;
+  level = 1;
+  updateHUD();
+  draw();
+  drawNext();
+  showOverlay('ELIGE MODO', '');
+}
+
+function endGame() {
+  screen = 'over';
+  cancelAnimationFrame(animId);
+  showOverlay('GAME OVER', `Puntuación: ${score.toLocaleString()}`);
+}
+
 function togglePause() {
-  if (gameOver) return;
-  paused = !paused;
-  if (!paused) {
+  if (screen === 'playing') {
+    screen = 'paused';
+    cancelAnimationFrame(animId);
+    showOverlay('PAUSA', '');
+  } else if (screen === 'paused') {
+    screen = 'playing';
     overlay.classList.add('hidden');
     lastTime = performance.now();
     loop(lastTime);
-  } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
   }
 }
 
 function loop(ts) {
-  const dt = ts - lastTime;
+  const dt = Math.min(ts - lastTime, MAX_FRAME_MS);
   lastTime = ts;
   dropAccum += dt;
   if (dropAccum >= dropInterval) {
@@ -256,30 +286,30 @@ function loop(ts) {
     }
   }
   draw();
-  if (!gameOver) animId = requestAnimationFrame(loop);
+  if (screen === 'playing') animId = requestAnimationFrame(loop);
 }
 
 function init() {
+  cancelAnimationFrame(animId);
+  screen = 'playing';
+  overlay.classList.add('hidden');
   board = createBoard();
   score = 0;
   lines = 0;
   level = 1;
-  paused = false;
-  gameOver = false;
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
-  next = randomPiece();
+  queue = [];
+  fillQueue();
   spawn();
   updateHUD();
-  overlay.classList.add('hidden');
-  cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
   if (e.code === 'KeyP') { togglePause(); return; }
-  if (paused || gameOver) return;
+  if (screen !== 'playing') return;
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
@@ -303,6 +333,8 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+menuBtn.addEventListener('click', showMenu);
+menuActions.querySelector('[data-mode="classic"]').addEventListener('click', init);
 
 function applyTheme(theme) {
   const light = theme === 'light';
@@ -312,9 +344,9 @@ function applyTheme(theme) {
   themeToggle.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
   themeToggle.textContent = light ? '🌙 Oscuro' : '☀️ Claro';
   try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
-  // Repintar aunque el juego esté en pausa o terminado
-  if (current) draw();
-  if (next) drawNext();
+  // Repintar aunque el juego esté en el menú, en pausa o terminado
+  draw();
+  drawNext();
 }
 
 themeToggle.addEventListener('click', () => {
@@ -322,7 +354,7 @@ themeToggle.addEventListener('click', () => {
   themeToggle.blur(); // evita que Space/Enter reactiven el botón
 });
 
-init();
+showMenu();
 
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('theme'); } catch (e) {}

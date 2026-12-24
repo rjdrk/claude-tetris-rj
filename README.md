@@ -41,7 +41,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de modos** al abrir el juego. Por ahora está disponible **Clásico**.
+- **Pausa** y **Game Over** con opción de reiniciar o volver al menú.
 
 ---
 
@@ -98,7 +99,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para el **menú de modos** y los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
 
@@ -121,10 +122,12 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showMenu()                          → elegir modo
+  ↓
 init()
   ├─ createBoard()                  → matriz vacía
-  ├─ next = randomPiece()
-  ├─ spawn()                        → mueve next a current y genera nueva next
+  ├─ fillQueue()                    → cola de 5 piezas
+  ├─ spawn()                        → saca la primera de la cola y la repone
   └─ requestAnimationFrame(loop)
         ↓
    loop(timestamp)

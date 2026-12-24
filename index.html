@@ -50,7 +50,15 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
-        <button id="restart-btn">Reiniciar</button>
+        <div id="menu-actions" class="overlay-actions">
+          <button type="button" class="btn" data-mode="classic">Clásico</button>
+          <button type="button" class="btn" disabled>Arcade <small>Próximamente</small></button>
+          <button type="button" class="btn" disabled>Desafío <small>Próximamente</small></button>
+        </div>
+        <div id="game-actions" class="overlay-actions">
+          <button type="button" id="restart-btn" class="btn">Reiniciar</button>
+          <button type="button" id="menu-btn" class="btn">Menú</button>
+        </div>
       </div>
     </div>
   </div>
